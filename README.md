@@ -17,7 +17,7 @@ A business owner provides whatever they already have—business name and city, s
 - **Backend:** PHP 8.2+ (tested on 8.6), Laravel 13, Laravel Sanctum (SPA stateful cookie + CSRF authentication), `smalot/pdfparser`
 - **Database:** MySQL 8+ (Eloquent ORM, foreign keys, indexes, JSON columns)
 - **Frontend:** React 19, Vite, TypeScript, Tailwind CSS v4, React Router, Axios, Lucide React
-- **AI:** Google Gemini API (`gemini-2.5-flash` via REST `generateContent` with `responseMimeType: application/json`)
+- **AI:** Google Gemini API (`gemini-3.5-flash-lite` via REST `generateContent` with `responseMimeType: application/json`)
 
 ---
 

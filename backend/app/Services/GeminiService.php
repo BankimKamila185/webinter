@@ -431,33 +431,17 @@ PROMPT;
             throw new \RuntimeException('GEMINI_API_KEY is not configured in backend/.env.');
         }
 
-        $model = (string) config('services.gemini.model', 'gemini-2.5-flash');
+        $model = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
         $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
-        $timeout = (int) config('services.gemini.timeout', 30);
+        $timeout = (int) config('services.gemini.timeout', 45);
 
-        $endpoint = "{$baseUrl}/models/{$model}:generateContent";
+        $response = $this->postGeminiRequest($baseUrl, $model, $apiKey, $prompt, $timeout);
 
-        try {
-            $response = Http::timeout($timeout)
-                ->withHeaders([
-                    'Content-Type' => 'application/json',
-                    'x-goog-api-key' => $apiKey,
-                ])
-                ->post($endpoint, [
-                    'contents' => [
-                        [
-                            'role' => 'user',
-                            'parts' => [['text' => $prompt]],
-                        ],
-                    ],
-                    'generationConfig' => [
-                        'temperature' => 0.2,
-                        'responseMimeType' => 'application/json',
-                    ],
-                ]);
-        } catch (Throwable $e) {
-            Log::error('Gemini HTTP request exception', ['error' => $e->getMessage()]);
-            throw new \RuntimeException('Failed to connect to Gemini API: ' . $e->getMessage());
+        if ($response->status() === 404 && $model !== 'gemini-3.5-flash-lite') {
+            Log::info('Configured Gemini model returned 404; retrying with gemini-3.5-flash-lite', [
+                'configured_model' => $model,
+            ]);
+            $response = $this->postGeminiRequest($baseUrl, 'gemini-3.5-flash-lite', $apiKey, $prompt, $timeout);
         }
 
         if ($response->status() === 429) {
@@ -489,6 +473,39 @@ PROMPT;
         }
 
         return $decoded;
+    }
+
+    private function postGeminiRequest(
+        string $baseUrl,
+        string $model,
+        string $apiKey,
+        string $prompt,
+        int $timeout
+    ): \Illuminate\Http\Client\Response {
+        $endpoint = "{$baseUrl}/models/{$model}:generateContent";
+
+        try {
+            return Http::timeout($timeout)
+                ->withHeaders([
+                    'Content-Type' => 'application/json',
+                    'x-goog-api-key' => $apiKey,
+                ])
+                ->post($endpoint, [
+                    'contents' => [
+                        [
+                            'role' => 'user',
+                            'parts' => [['text' => $prompt]],
+                        ],
+                    ],
+                    'generationConfig' => [
+                        'temperature' => 0.2,
+                        'responseMimeType' => 'application/json',
+                    ],
+                ]);
+        } catch (Throwable $e) {
+            Log::error('Gemini HTTP request exception', ['error' => $e->getMessage()]);
+            throw new \RuntimeException('Failed to connect to Gemini API: ' . $e->getMessage());
+        }
     }
 
     private function sanitizePlainText(string $value, int $maxLength): string

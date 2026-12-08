@@ -241,4 +241,39 @@ class WebsiteGenerationAndPublishingTest extends TestCase
         ]);
         $this->assertSame('Original Safe Heading', $section->fresh()->content_json['heading']);
     }
+
+    public function test_deprecated_gemini_model_404_falls_back_to_gemini_3_5_flash_lite(): void
+    {
+        config(['services.gemini.model' => 'gemini-2.5-flash']);
+        $user = User::factory()->create();
+        $business = Business::create([
+            'user_id' => $user->id,
+            'business_name' => 'Fallback Cafe',
+            'city' => 'Mumbai',
+            'country' => 'India',
+            'category' => 'Restaurant & Cafe',
+        ]);
+
+        $payload = [
+            'website_name' => 'Fallback Cafe',
+            'sections' => [
+                [
+                    'section_type' => 'hero',
+                    'section_title' => 'Hero',
+                    'content_json' => ['heading' => 'Fallback Cafe'],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            '*/models/gemini-2.5-flash:generateContent' => Http::response(['error' => ['message' => 'Model deprecated']], 404),
+            '*/models/gemini-3.5-flash-lite:generateContent' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => json_encode($payload)]]]]],
+            ], 200),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/businesses/' . $business->id . '/generate')
+            ->assertCreated()
+            ->assertJsonPath('website.website_name', 'Fallback Cafe');
+    }
 }

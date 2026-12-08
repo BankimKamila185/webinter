@@ -16,7 +16,7 @@
 
 ## 2. AI Model & Golden Rule Strategy
 
-- **Model:** `gemini-2.5-flash` via the official Google Gemini REST API (`x-goog-api-key` header, `responseMimeType: application/json`, `temperature: 0.2`). Chosen for fast structured JSON generation and free-tier accessibility.
+- **Model:** `gemini-3.5-flash-lite` via the official Google Gemini REST API (`x-goog-api-key` header, `responseMimeType: application/json`, `temperature: 0.2`). Chosen for fast structured JSON generation and free-tier accessibility.
 - **Never Invent Facts:**
   - `GeminiService::buildVerifiedContext()` passes **only** `extracted_facts` where `verification_status = 'verified'` and real uploaded image IDs. Unverified, conflicting, or rejected facts are excluded.
   - Prompts explicitly forbid fabricating phone numbers, emails, addresses, operating hours, prices, reviews, testimonials, certifications, or awards. Missing values remain `null` and the UI displays an honest prompt to upload/confirm them.
