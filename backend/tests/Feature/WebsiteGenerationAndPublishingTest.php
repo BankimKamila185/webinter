@@ -310,4 +310,47 @@ class WebsiteGenerationAndPublishingTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('website.website_name', 'Resilient Bistro');
     }
+
+    public function test_gemini_503_discovers_active_fallback_model_from_models_api(): void
+    {
+        config(['services.gemini.model' => 'gemini-3.5-flash-lite']);
+        $user = User::factory()->create();
+        $business = Business::create([
+            'user_id' => $user->id,
+            'business_name' => 'Discovery Cafe',
+            'city' => 'Mumbai',
+            'country' => 'India',
+            'category' => 'Restaurant & Cafe',
+        ]);
+
+        $payload = [
+            'website_name' => 'Discovery Cafe',
+            'sections' => [
+                [
+                    'section_type' => 'hero',
+                    'section_title' => 'Hero',
+                    'content_json' => ['heading' => 'Discovery Cafe'],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            '*/models/gemini-3.5-flash-lite:generateContent' => Http::response(['error' => ['message' => 'High demand']], 503),
+            '*/v1beta/models' => Http::response([
+                'models' => [
+                    [
+                        'name' => 'models/gemini-3-flash',
+                        'supportedGenerationMethods' => ['generateContent'],
+                    ],
+                ],
+            ], 200),
+            '*/models/gemini-3-flash:generateContent' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => json_encode($payload)]]]]],
+            ], 200),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/businesses/' . $business->id . '/generate')
+            ->assertCreated()
+            ->assertJsonPath('website.website_name', 'Discovery Cafe');
+    }
 }

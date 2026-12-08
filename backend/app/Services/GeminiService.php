@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\ExtractedFact;
 use App\Models\Website;
 use App\Models\WebsiteSection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -435,35 +436,34 @@ PROMPT;
         $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
         $timeout = (int) config('services.gemini.timeout', 45);
 
-        $candidates = array_values(array_unique([
-            $model,
-            'gemini-3.5-flash-lite',
-            'gemini-3-flash',
-            'gemini-2.5-flash-lite',
-        ]));
-
         $response = $this->postGeminiRequest($baseUrl, $model, $apiKey, $prompt, $timeout);
 
         if ($response->status() === 503) {
             if (! app()->runningUnitTests()) {
-                usleep(500_000);
+                usleep(750_000);
             }
             $response = $this->postGeminiRequest($baseUrl, $model, $apiKey, $prompt, $timeout);
         }
 
         if (in_array($response->status(), [404, 503], true)) {
-            foreach ($candidates as $fallbackModel) {
-                if ($fallbackModel === $model) {
-                    continue;
-                }
+            $primaryErrorResponse = $response;
+            $fallbackModels = $this->discoverFallbackModels($baseUrl, $apiKey, $model);
+
+            foreach (array_slice($fallbackModels, 0, 3) as $fallbackModel) {
                 Log::info('Gemini primary model unavailable; trying fallback', [
                     'primary_model' => $model,
                     'fallback_model' => $fallbackModel,
                     'status' => $response->status(),
                 ]);
-                $response = $this->postGeminiRequest($baseUrl, $fallbackModel, $apiKey, $prompt, $timeout);
-                if ($response->successful() || ! in_array($response->status(), [404, 503], true)) {
+                $candidateResp = $this->postGeminiRequest($baseUrl, $fallbackModel, $apiKey, $prompt, $timeout);
+                if ($candidateResp->successful()) {
+                    $response = $candidateResp;
                     break;
+                }
+                if ($candidateResp->status() !== 404) {
+                    $response = $candidateResp;
+                } elseif ($primaryErrorResponse->status() === 503) {
+                    $response = $primaryErrorResponse;
                 }
             }
         }
@@ -530,6 +530,75 @@ PROMPT;
             Log::error('Gemini HTTP request exception', ['error' => $e->getMessage()]);
             throw new \RuntimeException('Failed to connect to Gemini API: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Discover active generateContent-capable Gemini models for the user's API key.
+     *
+     * @return list<string>
+     */
+    private function discoverFallbackModels(string $baseUrl, string $apiKey, string $excludeModel): array
+    {
+        $baseline = ['gemini-3.5-flash-lite'];
+        $cacheKey = 'gemini_available_models_' . substr(hash('sha256', $apiKey), 0, 12);
+
+        $discovered = Cache::remember($cacheKey, now()->addMinutes(10), function () use ($baseUrl, $apiKey) {
+            try {
+                $resp = Http::timeout(8)
+                    ->withHeaders(['x-goog-api-key' => $apiKey])
+                    ->get("{$baseUrl}/models");
+
+                if (! $resp->successful()) {
+                    return [];
+                }
+
+                $models = $resp->json('models', []);
+                if (! is_array($models)) {
+                    return [];
+                }
+
+                $flash = [];
+                $other = [];
+                foreach ($models as $item) {
+                    if (! is_array($item)) {
+                        continue;
+                    }
+                    $name = (string) ($item['name'] ?? '');
+                    $short = str_starts_with($name, 'models/') ? substr($name, 7) : $name;
+                    $methods = $item['supportedGenerationMethods'] ?? [];
+                    if (
+                        ! is_array($methods)
+                        || ! in_array('generateContent', $methods, true)
+                        || ! str_starts_with($short, 'gemini-')
+                        || str_contains($short, 'embedding')
+                        || str_contains($short, 'tts')
+                        || str_contains($short, 'image')
+                    ) {
+                        continue;
+                    }
+                    if (str_contains($short, 'flash')) {
+                        $flash[] = $short;
+                    } else {
+                        $other[] = $short;
+                    }
+                }
+
+                // Prefer newest flash models first, then other text models
+                rsort($flash);
+                rsort($other);
+
+                return array_values(array_merge($flash, $other));
+            } catch (Throwable) {
+                return [];
+            }
+        });
+
+        $merged = array_values(array_unique(array_merge(
+            $excludeModel !== 'gemini-3.5-flash-lite' ? $baseline : [],
+            is_array($discovered) ? $discovered : []
+        )));
+
+        return array_values(array_filter($merged, fn (string $m) => $m !== $excludeModel));
     }
 
     private function sanitizePlainText(string $value, int $maxLength): string
