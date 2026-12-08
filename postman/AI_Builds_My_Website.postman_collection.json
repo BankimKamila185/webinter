@@ -1,0 +1,109 @@
+{
+  "info": {
+    "name": "AI Builds My Website API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Laravel REST API collection for AI Builds My Website"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "businessId", "value": "1" },
+    { "key": "websiteId", "value": "1" },
+    { "key": "sectionId", "value": "1" },
+    { "key": "slug", "value": "sample-business-mumbai" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Get CSRF Cookie",
+          "request": { "method": "GET", "url": "{{baseUrl}}/sanctum/csrf-cookie" }
+        },
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo Owner\",\n  \"email\": \"owner@example.com\",\n  \"password\": \"StrongPass#2026!\",\n  \"password_confirmation\": \"StrongPass#2026!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@example.com\",\n  \"password\": \"StrongPass#2026!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Current User",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/user" }
+        }
+      ]
+    },
+    {
+      "name": "Businesses & Research",
+      "item": [
+        {
+          "name": "Create Business",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/businesses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"business_name\": \"Royal Spice Bistro\",\n  \"city\": \"Mumbai\",\n  \"state\": \"Maharashtra\",\n  \"country\": \"India\",\n  \"category\": \"Restaurant & Cafe\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Run Business Research",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/businesses/{{businessId}}/research" }
+        },
+        {
+          "name": "Get Facts & Conflicts",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/businesses/{{businessId}}/facts" }
+        }
+      ]
+    },
+    {
+      "name": "Websites & Publishing",
+      "item": [
+        {
+          "name": "Generate Website",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/businesses/{{businessId}}/generate",
+            "body": { "mode": "raw", "raw": "{\n  \"theme\": \"modern\"\n}" }
+          }
+        },
+        {
+          "name": "Regenerate Section",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/sections/{{sectionId}}/regenerate",
+            "body": { "mode": "raw", "raw": "{\n  \"instructions\": \"Keep copy concise\"\n}" }
+          }
+        },
+        {
+          "name": "Publish Website",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/websites/{{websiteId}}/publish" }
+        },
+        {
+          "name": "Get Published Public Website",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/public/sites/{{slug}}" }
+        }
+      ]
+    }
+  ]
+}

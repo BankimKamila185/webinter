@@ -1,0 +1,39 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+*.pem
+*.key
+
+# Dependencies
+backend/vendor/
+frontend/node_modules/
+node_modules/
+
+# Build artifacts
+frontend/dist/
+backend/public/build/
+backend/public/hot
+
+# Laravel storage & caches
+backend/storage/app/private/
+backend/storage/app/public/
+backend/storage/logs/*.log
+backend/storage/framework/cache/data/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*.php
+!backend/bootstrap/cache/.gitkeep
+
+# Testing & IDE
+.phpunit.result.cache
+backend/.phpunit.result.cache
+.DS_Store
+.idea/
+.vscode/
