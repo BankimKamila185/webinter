@@ -465,11 +465,13 @@ PROMPT;
         }
 
         if (! $response->successful()) {
+            $errMsg = $response->json('error.message');
             Log::error('Gemini API returned non-2xx status', [
                 'status' => $response->status(),
                 'body' => mb_substr((string) $response->body(), 0, 500),
             ]);
-            throw new \RuntimeException('Gemini API request failed with HTTP ' . $response->status() . '.');
+            $detail = is_string($errMsg) && trim($errMsg) !== '' ? ': ' . trim($errMsg) : '.';
+            throw new \RuntimeException('Gemini API request failed with HTTP ' . $response->status() . $detail);
         }
 
         $rawText = (string) $response->json('candidates.0.content.parts.0.text', '');

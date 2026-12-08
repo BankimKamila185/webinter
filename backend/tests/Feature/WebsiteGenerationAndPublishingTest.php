@@ -229,11 +229,11 @@ class WebsiteGenerationAndPublishingTest extends TestCase
 
         // 429 failure
         $this->actingAs($user)->postJson('/api/sections/' . $section->id . '/regenerate')
-            ->assertStatus(502);
+            ->assertStatus(424);
 
         // Invalid JSON failure
         $this->actingAs($user)->postJson('/api/sections/' . $section->id . '/regenerate')
-            ->assertStatus(502);
+            ->assertStatus(424);
 
         $this->assertDatabaseHas('website_sections', [
             'id' => $section->id,

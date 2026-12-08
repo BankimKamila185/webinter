@@ -75,7 +75,7 @@ class WebsiteController extends Controller
 
             return response()->json([
                 'message' => $e->getMessage(),
-            ], 502);
+            ], 424);
         }
 
         $website = DB::transaction(function () use ($business, $theme, $generated, $generationLog) {

@@ -121,7 +121,7 @@ class SectionController extends Controller
 
             return response()->json([
                 'message' => $e->getMessage(),
-            ], 502);
+            ], 424);
         }
 
         $log->update(['generation_status' => 'completed']);
