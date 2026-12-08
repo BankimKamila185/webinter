@@ -435,13 +435,37 @@ PROMPT;
         $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
         $timeout = (int) config('services.gemini.timeout', 45);
 
+        $candidates = array_values(array_unique([
+            $model,
+            'gemini-3.5-flash-lite',
+            'gemini-3-flash',
+            'gemini-2.5-flash-lite',
+        ]));
+
         $response = $this->postGeminiRequest($baseUrl, $model, $apiKey, $prompt, $timeout);
 
-        if ($response->status() === 404 && $model !== 'gemini-3.5-flash-lite') {
-            Log::info('Configured Gemini model returned 404; retrying with gemini-3.5-flash-lite', [
-                'configured_model' => $model,
-            ]);
-            $response = $this->postGeminiRequest($baseUrl, 'gemini-3.5-flash-lite', $apiKey, $prompt, $timeout);
+        if ($response->status() === 503) {
+            if (! app()->runningUnitTests()) {
+                usleep(500_000);
+            }
+            $response = $this->postGeminiRequest($baseUrl, $model, $apiKey, $prompt, $timeout);
+        }
+
+        if (in_array($response->status(), [404, 503], true)) {
+            foreach ($candidates as $fallbackModel) {
+                if ($fallbackModel === $model) {
+                    continue;
+                }
+                Log::info('Gemini primary model unavailable; trying fallback', [
+                    'primary_model' => $model,
+                    'fallback_model' => $fallbackModel,
+                    'status' => $response->status(),
+                ]);
+                $response = $this->postGeminiRequest($baseUrl, $fallbackModel, $apiKey, $prompt, $timeout);
+                if ($response->successful() || ! in_array($response->status(), [404, 503], true)) {
+                    break;
+                }
+            }
         }
 
         if ($response->status() === 429) {

@@ -276,4 +276,38 @@ class WebsiteGenerationAndPublishingTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('website.website_name', 'Fallback Cafe');
     }
+
+    public function test_gemini_503_high_demand_retries_and_recovers(): void
+    {
+        config(['services.gemini.model' => 'gemini-3.5-flash-lite']);
+        $user = User::factory()->create();
+        $business = Business::create([
+            'user_id' => $user->id,
+            'business_name' => 'Resilient Bistro',
+            'city' => 'Mumbai',
+            'country' => 'India',
+            'category' => 'Restaurant & Cafe',
+        ]);
+
+        $payload = [
+            'website_name' => 'Resilient Bistro',
+            'sections' => [
+                [
+                    'section_type' => 'hero',
+                    'section_title' => 'Hero',
+                    'content_json' => ['heading' => 'Resilient Bistro'],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            '*/models/gemini-3.5-flash-lite:generateContent' => Http::sequence()
+                ->push(['error' => ['message' => 'High demand']], 503)
+                ->push(['candidates' => [['content' => ['parts' => [['text' => json_encode($payload)]]]]]], 200),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/businesses/' . $business->id . '/generate')
+            ->assertCreated()
+            ->assertJsonPath('website.website_name', 'Resilient Bistro');
+    }
 }
