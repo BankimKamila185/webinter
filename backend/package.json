@@ -3,7 +3,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build",
+        "build": "if [ -d ../frontend ]; then cd ../frontend && npm ci && npm run build; else vite build; fi",
         "dev": "vite"
     },
     "devDependencies": {
