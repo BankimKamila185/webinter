@@ -86,4 +86,24 @@ class AuthTest extends TestCase
         $this->getJson('/api/user')->assertUnauthorized();
         $this->putJson('/api/user/profile', ['name' => 'Hacker'])->assertUnauthorized();
     }
+
+    public function test_legacy_bcrypt_user_can_login_under_argon2id_and_hash_upgrades(): void
+    {
+        config(['hashing.driver' => 'argon2id']);
+
+        $user = User::factory()->create([
+            'email' => 'legacy@cafe.in',
+        ]);
+        \Illuminate\Support\Facades\DB::table('users')
+            ->where('id', $user->id)
+            ->update(['password' => password_hash('StrongPass#2026!', PASSWORD_BCRYPT)]);
+
+        $this->postJson('/api/login', [
+            'email' => 'legacy@cafe.in',
+            'password' => 'StrongPass#2026!',
+        ])->assertOk()
+            ->assertJsonPath('user.email', 'legacy@cafe.in');
+
+        $this->assertStringStartsWith('$argon2id$', (string) $user->fresh()->password);
+    }
 }

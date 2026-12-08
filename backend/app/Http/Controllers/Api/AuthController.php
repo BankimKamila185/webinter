@@ -44,26 +44,39 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $credentials = [
-            'email' => mb_strtolower(trim($validated['email'])),
-            'password' => $validated['password'],
-        ];
+        $email = mb_strtolower(trim($validated['email']));
+        $password = $validated['password'];
 
-        if (! Auth::guard('web')->attempt($credentials)) {
+        $user = User::query()->where('email', $email)->first();
+        $passwordValid = false;
+
+        if ($user) {
+            $storedHash = (string) $user->password;
+            if (str_starts_with($storedHash, '$2y$') || str_starts_with($storedHash, '$2a$') || str_starts_with($storedHash, '$2b$')) {
+                $passwordValid = Hash::driver('bcrypt')->check($password, $storedHash);
+                if ($passwordValid) {
+                    // Upgrade legacy bcrypt hash to the active hashing driver (Argon2id)
+                    $user->forceFill(['password' => Hash::make($password)])->save();
+                }
+            } else {
+                $passwordValid = Hash::check($password, $storedHash);
+            }
+        }
+
+        if (! $user || ! $passwordValid) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
         }
 
+        Auth::guard('web')->login($user);
+
         if ($request->hasSession()) {
             $request->session()->regenerate();
         }
 
-        /** @var User $user */
-        $user = Auth::guard('web')->user();
-
         return response()->json([
-            'user' => $this->serializeUser($user),
+            'user' => $this->serializeUser($user->fresh()),
         ]);
     }
 
