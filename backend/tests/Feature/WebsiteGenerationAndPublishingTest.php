@@ -353,4 +353,84 @@ class WebsiteGenerationAndPublishingTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('website.website_name', 'Discovery Cafe');
     }
+
+    public function test_gemini_429_automatically_falls_back_to_mistral_when_configured(): void
+    {
+        config([
+            'services.ai_provider' => 'auto',
+            'services.gemini.api_key' => 'test-gemini-key',
+            'services.mistral.api_key' => 'test-mistral-key',
+            'services.mistral.model' => 'mistral-small-latest',
+        ]);
+
+        $user = User::factory()->create();
+        $business = Business::create([
+            'user_id' => $user->id,
+            'business_name' => 'Mistral Fallback Studio',
+            'city' => 'Mumbai',
+            'country' => 'India',
+            'category' => 'Consulting',
+        ]);
+
+        $payload = [
+            'website_name' => 'Mistral Fallback Studio',
+            'sections' => [
+                [
+                    'section_type' => 'hero',
+                    'section_title' => 'Hero',
+                    'content_json' => ['heading' => 'Mistral Fallback Studio'],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'Quota exceeded']], 429),
+            'api.mistral.ai/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => json_encode($payload)]]],
+            ], 200),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/businesses/' . $business->id . '/generate')
+            ->assertCreated()
+            ->assertJsonPath('website.website_name', 'Mistral Fallback Studio');
+    }
+
+    public function test_mistral_can_be_used_as_primary_provider(): void
+    {
+        config([
+            'services.ai_provider' => 'mistral',
+            'services.mistral.api_key' => 'test-mistral-key',
+            'services.mistral.model' => 'mistral-small-latest',
+        ]);
+
+        $user = User::factory()->create();
+        $business = Business::create([
+            'user_id' => $user->id,
+            'business_name' => 'Mistral Direct Cafe',
+            'city' => 'Pune',
+            'country' => 'India',
+            'category' => 'Restaurant & Cafe',
+        ]);
+
+        $payload = [
+            'website_name' => 'Mistral Direct Cafe',
+            'sections' => [
+                [
+                    'section_type' => 'hero',
+                    'section_title' => 'Hero',
+                    'content_json' => ['heading' => 'Mistral Direct Cafe'],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            'api.mistral.ai/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => json_encode($payload)]]],
+            ], 200),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/businesses/' . $business->id . '/generate')
+            ->assertCreated()
+            ->assertJsonPath('website.website_name', 'Mistral Direct Cafe');
+    }
 }

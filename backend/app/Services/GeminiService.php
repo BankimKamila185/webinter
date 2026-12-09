@@ -427,11 +427,37 @@ PROMPT;
 
     private function callGeminiJson(string $prompt): array
     {
-        $apiKey = (string) config('services.gemini.api_key', '');
-        if (trim($apiKey) === '') {
+        $provider = strtolower(trim((string) config('services.ai_provider', 'auto')));
+        $geminiKey = trim((string) config('services.gemini.api_key', ''));
+        $mistralKey = trim((string) config('services.mistral.api_key', ''));
+
+        if ($provider === 'mistral') {
+            return $this->callMistralJson($prompt);
+        }
+
+        if ($geminiKey === '' && $mistralKey !== '' && $provider === 'auto') {
+            return $this->callMistralJson($prompt);
+        }
+
+        if ($geminiKey === '') {
             throw new \RuntimeException('GEMINI_API_KEY is not configured in backend/.env.');
         }
 
+        try {
+            return $this->invokeGeminiWithFallback($prompt, $geminiKey);
+        } catch (\RuntimeException $geminiError) {
+            if ($provider === 'auto' && $mistralKey !== '') {
+                Log::warning('Gemini failed; falling back to Mistral AI', [
+                    'reason' => $geminiError->getMessage(),
+                ]);
+                return $this->callMistralJson($prompt);
+            }
+            throw $geminiError;
+        }
+    }
+
+    private function invokeGeminiWithFallback(string $prompt, string $apiKey): array
+    {
         $model = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
         $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
         $timeout = (int) config('services.gemini.timeout', 45);
@@ -483,8 +509,59 @@ PROMPT;
         }
 
         $rawText = (string) $response->json('candidates.0.content.parts.0.text', '');
+        return $this->decodeAiJsonText($rawText, 'Gemini');
+    }
+
+    private function callMistralJson(string $prompt): array
+    {
+        $apiKey = trim((string) config('services.mistral.api_key', ''));
+        if ($apiKey === '') {
+            throw new \RuntimeException('MISTRAL_API_KEY is not configured in backend/.env.');
+        }
+
+        $model = (string) config('services.mistral.model', 'mistral-small-latest');
+        $baseUrl = rtrim((string) config('services.mistral.base_url', 'https://api.mistral.ai/v1'), '/');
+        $timeout = (int) config('services.mistral.timeout', 45);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->withToken($apiKey)
+                ->acceptJson()
+                ->post("{$baseUrl}/chat/completions", [
+                    'model' => $model,
+                    'temperature' => 0.2,
+                    'response_format' => ['type' => 'json_object'],
+                    'messages' => [
+                        ['role' => 'user', 'content' => $prompt],
+                    ],
+                ]);
+        } catch (Throwable $e) {
+            Log::error('Mistral HTTP request exception', ['error' => $e->getMessage()]);
+            throw new \RuntimeException('Failed to connect to Mistral API: ' . $e->getMessage());
+        }
+
+        if ($response->status() === 429) {
+            throw new \RuntimeException('Mistral API rate limit reached. Please wait a moment and try again.');
+        }
+
+        if (! $response->successful()) {
+            $errMsg = $response->json('message') ?? $response->json('error.message');
+            Log::error('Mistral API returned non-2xx status', [
+                'status' => $response->status(),
+                'body' => mb_substr((string) $response->body(), 0, 500),
+            ]);
+            $detail = is_string($errMsg) && trim($errMsg) !== '' ? ': ' . trim($errMsg) : '.';
+            throw new \RuntimeException('Mistral API request failed with HTTP ' . $response->status() . $detail);
+        }
+
+        $rawText = (string) $response->json('choices.0.message.content', '');
+        return $this->decodeAiJsonText($rawText, 'Mistral');
+    }
+
+    private function decodeAiJsonText(string $rawText, string $providerLabel): array
+    {
         if (trim($rawText) === '') {
-            throw new \RuntimeException('Gemini returned an empty response.');
+            throw new \RuntimeException("{$providerLabel} returned an empty response.");
         }
 
         // Strip accidental markdown code fences if present
@@ -492,8 +569,8 @@ PROMPT;
         $decoded = json_decode($cleanJson, true);
 
         if (! is_array($decoded)) {
-            Log::warning('Gemini returned invalid JSON', ['sample' => mb_substr($cleanJson, 0, 300)]);
-            throw new \RuntimeException('Gemini returned malformed JSON that failed validation.');
+            Log::warning("{$providerLabel} returned invalid JSON", ['sample' => mb_substr($cleanJson, 0, 300)]);
+            throw new \RuntimeException("{$providerLabel} returned malformed JSON that failed validation.");
         }
 
         return $decoded;

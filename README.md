@@ -17,7 +17,7 @@ A business owner provides whatever they already have—business name and city, s
 - **Backend:** PHP 8.2+ (tested on 8.6), Laravel 13, Laravel Sanctum (SPA stateful cookie + CSRF authentication), `smalot/pdfparser`
 - **Database:** MySQL 8+ (Eloquent ORM, foreign keys, indexes, JSON columns)
 - **Frontend:** React 19, Vite, TypeScript, Tailwind CSS v4, React Router, Axios, Lucide React
-- **AI:** Google Gemini API (`gemini-3.5-flash-lite` via REST `generateContent` with `responseMimeType: application/json`)
+- **AI:** Google Gemini API (`gemini-3.5-flash-lite` via REST `generateContent` with `responseMimeType: application/json`) + optional **Mistral AI** (`mistral-small-latest`) primary/fallback support
 
 ---
 
@@ -53,7 +53,12 @@ DB_USERNAME=your_mysql_user
 DB_PASSWORD=your_mysql_password
 
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
+
+# Optional Mistral AI primary or fallback (when Gemini hits 429/503)
+AI_PROVIDER=auto
+MISTRAL_API_KEY=
+MISTRAL_MODEL=mistral-small-latest
 ```
 
 Create the MySQL database (recommended least-privilege user):
