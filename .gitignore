@@ -37,3 +37,5 @@ backend/.phpunit.result.cache
 .DS_Store
 .idea/
 .vscode/
+*.mp4
+*.webm
