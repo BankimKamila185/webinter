@@ -39,6 +39,7 @@ class WebsiteController extends Controller
     public function generate(Request $request, Business $business): JsonResponse
     {
         $this->authorizeBusinessOwner($request, $business);
+        @set_time_limit(120);
 
         $validated = $request->validate([
             'theme' => ['nullable', 'string', Rule::in(Website::ALLOWED_THEMES)],

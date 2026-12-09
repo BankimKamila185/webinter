@@ -94,6 +94,7 @@ class SectionController extends Controller
     {
         $website = $section->website;
         $this->authorizeWebsiteOwner($request, $website);
+        @set_time_limit(120);
 
         $validated = $request->validate([
             'instructions' => ['nullable', 'string', 'max:600'],

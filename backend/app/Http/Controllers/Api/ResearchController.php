@@ -19,6 +19,7 @@ class ResearchController extends Controller
     public function run(Request $request, Business $business): JsonResponse
     {
         $this->authorizeOwner($request, $business);
+        @set_time_limit(120);
 
         $result = $this->researchService->research($business);
 

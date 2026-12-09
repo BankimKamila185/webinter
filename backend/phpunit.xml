@@ -32,5 +32,9 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="AI_PROVIDER" value="gemini"/>
+        <env name="GEMINI_API_KEY" value=""/>
+        <env name="MISTRAL_API_KEY" value=""/>
+        <env name="MISTRAL_BASE_URL" value="https://api.mistral.ai/v1"/>
     </php>
 </phpunit>
